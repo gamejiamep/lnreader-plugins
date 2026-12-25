@@ -11,13 +11,31 @@ const CHAPTER_CONTENT_SELECTORS = [
 
 // Promo paragraph the site injects into chapter bodies; rewordings only need updating here.
 const PROMO_TEXT = 'Baca novel lain di sakuranovel';
+function decodeContent(encoded: string) {
+  const c =
+    'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+  let bits = 0;
+  let n = 0;
+  let out = '';
+  for (const ch of encoded) {
+    const v = c.indexOf(ch);
+    if (v < 0) continue;
+    bits = ((bits << 6) | v) & 0xffffff;
+    n += 6;
+    if (n >= 8) {
+      n -= 8;
+      out += '%' + ((bits >> n) & 255).toString(16).padStart(2, '0');
+    }
+  }
+  return decodeURIComponent(out);
+}
 
 class SakuraNovel implements Plugin.PluginBase {
   id = 'sakura.id';
   name = 'SakuraNovel';
   icon = 'src/id/sakuranovel/icon.png';
   site = 'https://sakuranovel.id/';
-  version = '1.0.2';
+  version = '1.0.3';
 
   parseNovels(loadedCheerio: CheerioAPI) {
     const novels: Plugin.NovelItem[] = [];
@@ -148,6 +166,14 @@ class SakuraNovel implements Plugin.PluginBase {
     // Inline ad blocks (adsbygoogle scripts, <ins> slots, sticky-ad styles) sit inside the chapter body on some layouts.
     loadedCheerio('script, style, ins, noscript').remove();
 
+        const encoded = loadedCheerio('#chapter-content').attr('data-content');
+    if (encoded) {
+      const chapter = parseHTML(decodeContent(encoded));
+      chapter('script, style, ins, noscript').remove();
+      chapter(`p:contains('${PROMO_TEXT}')`).remove();
+      const html = (chapter('body').html() || '').trim();
+      if (html) return html;
+    }
     // Tier 1: themed content container — the obfuscated parent class marks the real chapter body when the site serves its full theme markup.
     for (const selector of CHAPTER_CONTENT_SELECTORS) {
       const content = loadedCheerio(selector).first();
